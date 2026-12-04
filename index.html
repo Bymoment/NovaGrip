@@ -1,0 +1,2614 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AETHER GUARDIAN // MediaPipe Uzay Savaşı & Hangar</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Orbitron & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- MediaPipe Hands & Drawing Utils (Sabit Sürüm) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            touch-action: none;
+            background-color: #03050c;
+            font-family: 'Inter', sans-serif;
+            color: #e2e8f0;
+        }
+        .font-sci {
+            font-family: 'Orbitron', sans-serif;
+        }
+        canvas#gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+        }
+        .hud-glass {
+            background: rgba(8, 15, 32, 0.84);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(56, 189, 248, 0.32);
+            box-shadow: 0 6px 24px rgba(2, 6, 23, 0.72);
+        }
+        #camContainer {
+            transform: scaleX(-1);
+        }
+        .cam-box {
+            width: clamp(94px, 21vw, 144px);
+            aspect-ratio: 4 / 3;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .cam-box.minimized {
+            width: 44px;
+            height: 36px;
+            aspect-ratio: auto;
+        }
+        .btn-neon {
+            background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+            box-shadow: 0 0 16px rgba(56, 189, 248, 0.45), inset 0 1px 0 rgba(255,255,255,0.3);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn-neon:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 0 24px rgba(56, 189, 248, 0.75);
+        }
+        .btn-neon:active {
+            transform: scale(0.98);
+        }
+        .btn-hangar {
+            background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+            box-shadow: 0 0 16px rgba(245, 158, 11, 0.4), inset 0 1px 0 rgba(255,255,255,0.3);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn-hangar:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 0 22px rgba(245, 158, 11, 0.68);
+        }
+        .btn-secondary {
+            background: rgba(30, 41, 59, 0.9);
+            border: 1px solid rgba(148, 163, 184, 0.4);
+            transition: all 0.15s ease;
+        }
+        .btn-secondary:hover {
+            background: rgba(51, 65, 85, 0.95);
+            border-color: #38bdf8;
+        }
+        /* Özel ince kaydırma çubuğu */
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.45);
+            border-radius: 6px;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.45; }
+        }
+        .animate-pulse-fast {
+            animation: pulseGlow 1s infinite;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Ana Oyun Canvas'ı -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD Katmanı -->
+    <div id="hudLayer" class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-3.5">
+        
+        <!-- Üst Bar -->
+        <div class="flex items-start justify-between gap-2 w-full">
+            
+            <!-- Sol Üst: Kompakt Tek-Kart Gösterge Paneli -->
+            <div class="flex flex-col gap-1.5" style="max-width: min(228px, 56vw); width: 100%;">
+                <div class="hud-glass rounded-xl px-2.5 py-2 flex flex-col gap-1.5">
+                    <!-- Üst Satır: Skor, Kredi, Dalga ve Tehdit Çarpanı -->
+                    <div class="flex items-center justify-between gap-1 border-b border-sky-500/20 pb-1">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[8px] sm:text-[9px] text-sky-400 font-bold tracking-wider uppercase leading-none">SKOR</span>
+                                <span id="doubleScoreBadge" class="hidden text-[8px] font-sci font-bold px-1 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40">2X</span>
+                            </div>
+                            <div id="scoreDisplay" class="font-sci text-sm sm:text-base font-bold text-white truncate leading-tight">0</div>
+                            <div class="text-[9px] font-sci text-amber-300/95 leading-none mt-0.5">
+                                🪙 <span id="hudCreditDisplay">0</span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col items-end gap-1 shrink-0">
+                            <div class="flex items-center gap-1">
+                                <span id="waveDisplay" class="font-sci text-[10px] sm:text-xs font-bold px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300">W1</span>
+                                <span id="threatBadge" class="font-sci text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300" title="Tehdit Çarpanı">x1.0</span>
+                            </div>
+                            <span id="weaponLevelBadge" class="font-sci text-[8px] sm:text-[9px] text-emerald-300 font-semibold">NAMLU x1</span>
+                        </div>
+                    </div>
+
+                    <!-- Zırh Barı -->
+                    <div>
+                        <div class="flex justify-between items-center text-[9px] sm:text-[10px] leading-none mb-1">
+                            <span class="text-emerald-300 font-semibold">ZIRH</span>
+                            <span id="hpText" class="font-sci font-bold text-emerald-400">100/100</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-950/90 rounded-full overflow-hidden border border-slate-700/70">
+                            <div id="hpBar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-150" style="width: 100%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- EMP Şarj Barı -->
+                    <div>
+                        <div class="flex justify-between items-center text-[9px] sm:text-[10px] leading-none mb-1">
+                            <span class="text-purple-300 font-semibold">EMP NOVA</span>
+                            <span id="energyText" class="font-sci font-bold text-purple-300">%30</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-950/90 rounded-full overflow-hidden border border-slate-700/70">
+                            <div id="energyBar" class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 transition-all duration-150" style="width: 30%;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Kontrol Modu & Ses Butonları -->
+                <div class="flex items-center gap-1.5 pointer-events-auto">
+                    <button id="toggleModeBtn" class="hud-glass hover:border-sky-400 text-[10px] sm:text-[11px] px-2 py-1 rounded-lg font-semibold text-sky-200 flex items-center gap-1.5 transition cursor-pointer truncate">
+                        <span id="modeIndicatorDot" class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span>
+                        <span id="modeText" class="truncate">Fare / Dokunmatik</span>
+                    </button>
+                    <button id="muteBtn" class="hud-glass hover:border-sky-400 text-[11px] px-2 py-1 rounded-lg font-semibold text-slate-200 transition cursor-pointer shrink-0" title="Sesi Aç/Kapat">
+                        🔊
+                    </button>
+                </div>
+
+                <!-- Non-blocking Durum Bildirim Hapı -->
+                <div id="hudToast" class="hidden hud-glass border-amber-400/50 text-amber-200 text-[10px] px-2 py-1 rounded-lg leading-tight"></div>
+            </div>
+
+            <!-- Sağ Üst: Kompakt Kamera & El İskeleti Kutusu -->
+            <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+                <div id="camWrapper" class="hud-glass cam-box rounded-xl overflow-hidden relative border border-sky-500/40">
+                    <video id="inputVideo" class="hidden" playsinline autoplay muted></video>
+                    
+                    <!-- Küçült / Büyüt Butonu -->
+                    <button id="minimizeCamBtn" class="absolute top-1 right-1 z-20 w-5 h-5 rounded bg-slate-950/85 hover:bg-sky-900/90 border border-sky-400/40 text-sky-200 text-[10px] flex items-center justify-center cursor-pointer" title="Kamerayı Küçült/Büyüt">
+                        ◱
+                    </button>
+
+                    <!-- İskelet Çizim Alanı -->
+                    <div id="camContainer" class="w-full h-full relative bg-slate-950 flex items-center justify-center">
+                        <canvas id="camCanvas" class="w-full h-full object-cover"></canvas>
+                        <div id="camPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-center p-1 bg-slate-900/95" style="transform: scaleX(-1);">
+                            <span class="text-sm sm:text-base">📷</span>
+                            <span id="camPlaceholderText" class="text-[8px] sm:text-[9px] text-slate-400 leading-tight mt-0.5">Kamera Kapalı</span>
+                        </div>
+                    </div>
+
+                    <!-- El Durumu Etiketi -->
+                    <div id="gestureBadge" class="absolute bottom-1 left-1 right-1 bg-slate-950/85 border border-sky-500/30 rounded px-1 py-0.5 text-[8px] sm:text-[9px] font-sci text-center text-sky-300 truncate">
+                        FARE MODU
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Alt Bilgi & Mobil Hızlı EMP Butonu -->
+        <div class="w-full flex items-end justify-between gap-2">
+            <div class="hidden sm:flex mx-auto hud-glass rounded-full px-3.5 py-1 text-[11px] text-slate-300 items-center gap-4">
+                <span><strong class="text-sky-400">✋ El / Fare / WASD:</strong> Yönlendir</span>
+                <span><strong class="text-emerald-400">👌 Kıstır / Tıkla:</strong> Ateş</span>
+                <span><strong class="text-purple-400">✊ Yumruk / Space / E:</strong> EMP Nova</span>
+            </div>
+
+            <!-- Mobil / Dokunmatik Hızlı EMP Butonu (Şarj %100 olunca belirir) -->
+            <button id="mobileEmpBtn" class="hidden pointer-events-auto ml-auto btn-neon border border-purple-300/70 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-sci font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-lg animate-bounce cursor-pointer">
+                ⚡ EMP NOVA
+            </button>
+        </div>
+    </div>
+
+    <!-- Başlangıç / Oyun Bitti Ekranı -->
+    <div id="overlayModal" class="fixed inset-0 z-30 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="hud-glass max-w-md w-full rounded-2xl p-5 sm:p-6 text-center border border-sky-400/40 shadow-2xl relative overflow-hidden my-auto">
+            <div class="absolute -top-20 left-1/2 -translate-x-1/2 w-56 h-40 bg-sky-500/20 blur-3xl rounded-full pointer-events-none"></div>
+
+            <!-- Üst Etiket ve Toplam Kredi -->
+            <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="px-2.5 py-0.5 rounded-full bg-sky-500/10 border border-sky-400/30 text-sky-300 text-[10px] font-sci tracking-widest">
+                    MEDIAPIPE VISION
+                </span>
+                <span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-xs font-sci font-bold">
+                    🪙 <span id="modalCreditDisplay">0</span> KREDİ
+                </span>
+            </div>
+            
+            <h1 id="modalTitle" class="font-sci text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-white to-indigo-300 mb-1 tracking-wide">
+                AETHER GUARDIAN
+            </h1>
+            <p id="modalSubtitle" class="text-slate-300 text-xs sm:text-sm mb-3.5">
+                El hareketlerinle veya fare/dokunmatik kontrollerle düşman filosunu durdur!
+            </p>
+
+            <!-- Oyun Sonu İstatistikleri -->
+            <div id="gameOverStats" class="hidden grid grid-cols-3 gap-2 mb-3.5 bg-slate-900/80 p-2.5 rounded-xl border border-slate-700/60">
+                <div>
+                    <div class="text-[9px] text-slate-400">KAZANILAN PUAN</div>
+                    <div id="finalScore" class="font-sci text-base sm:text-lg font-bold text-emerald-400">+0</div>
+                </div>
+                <div>
+                    <div class="text-[9px] text-slate-400">ULAŞILAN DALGA</div>
+                    <div id="finalWave" class="font-sci text-base sm:text-lg font-bold text-amber-400">W1</div>
+                </div>
+                <div>
+                    <div class="text-[9px] text-slate-400">REKOR SKOR</div>
+                    <div id="highScoreDisplay" class="font-sci text-base sm:text-lg font-bold text-sky-400">0</div>
+                </div>
+            </div>
+
+            <!-- Hangar & Özelleştirme Butonu -->
+            <button id="openHangarBtn" class="w-full btn-hangar text-white font-sci font-bold py-2.5 px-4 rounded-xl text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2 cursor-pointer mb-3.5">
+                <span>🚀 HANGAR & ÖZELLEŞTİR</span>
+                <span id="hangarBadge" class="text-[10px] bg-black/30 px-2 py-0.5 rounded-full text-amber-200">GELİŞTİR</span>
+            </button>
+
+            <!-- Kontrol Rehberi -->
+            <div class="grid grid-cols-3 gap-2 mb-4 text-left">
+                <div class="bg-slate-900/65 border border-slate-700/60 rounded-xl p-2">
+                    <div class="text-base mb-0.5">🖐️</div>
+                    <div class="text-[10px] font-bold text-sky-300">Yönlendirme</div>
+                    <div class="text-[9px] text-slate-400 leading-tight mt-0.5">Elini oynat, dokun veya WASD kullan.</div>
+                </div>
+                <div class="bg-slate-900/65 border border-slate-700/60 rounded-xl p-2">
+                    <div class="text-base mb-0.5">👌</div>
+                    <div class="text-[10px] font-bold text-emerald-300">Plazma Ateş</div>
+                    <div class="text-[9px] text-slate-400 leading-tight mt-0.5">Başparmak-işaret parmağını birleştir.</div>
+                </div>
+                <div class="bg-slate-900/65 border border-slate-700/60 rounded-xl p-2">
+                    <div class="text-base mb-0.5">✊</div>
+                    <div class="text-[10px] font-bold text-purple-300">EMP Nova</div>
+                    <div class="text-[9px] text-slate-400 leading-tight mt-0.5">Şarj %100 olunca yumruk yap / Space.</div>
+                </div>
+            </div>
+
+            <!-- Modal Durum Kutusu -->
+            <div id="statusBox" class="hidden mb-3.5 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs text-left"></div>
+
+            <!-- Eylem Butonları -->
+            <div class="flex flex-col sm:flex-row gap-2 justify-center">
+                <button id="startCameraBtn" class="btn-neon text-white font-sci font-bold py-3 px-4 rounded-xl text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2 cursor-pointer flex-1">
+                    <span>📷 KAMERA İLE BAŞLA</span>
+                </button>
+                <button id="startMouseBtn" class="btn-secondary text-slate-200 font-sci font-semibold py-3 px-4 rounded-xl text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2 cursor-pointer">
+                    <span>🎮 FARE / DOKUNMATİK</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- HANGAR & ÖZELLEŞTİRME MODALI -->
+    <div id="hangarModal" class="hidden fixed inset-0 z-40 bg-slate-950/90 backdrop-blur-lg flex items-center justify-center p-2.5 sm:p-4">
+        <div class="hud-glass max-w-xl w-full max-h-[94dvh] rounded-2xl p-4 sm:p-5 border border-amber-400/40 shadow-2xl flex flex-col overflow-hidden">
+            
+            <!-- Hangar Üst Başlık -->
+            <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-700/70 shrink-0">
+                <div>
+                    <h2 class="font-sci text-base sm:text-xl font-black text-amber-300 tracking-wide">🚀 SAVAŞ GEMİSİ HANGARI</h2>
+                    <p class="text-[10px] sm:text-xs text-slate-400">Puanlarınla sistemleri güçlendir ve şasiyi özelleştir</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-300 font-sci text-xs sm:text-sm font-bold">
+                        🪙 <span id="hangarCreditDisplay">0</span>
+                    </div>
+                    <button id="closeHangarBtn" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-rose-600/80 border border-slate-600 text-white font-bold text-sm flex items-center justify-center cursor-pointer transition">
+                        ✕
+                    </button>
+                </div>
+            </div>
+
+            <!-- Canlı Gemi Önizleme Alanı -->
+            <div class="relative w-full h-36 sm:h-40 my-2.5 rounded-xl bg-slate-950/90 border border-sky-500/30 overflow-hidden shrink-0">
+                <canvas id="hangarPreviewCanvas" class="w-full h-full block"></canvas>
+                <div class="absolute top-2 left-2.5 pointer-events-none">
+                    <div id="previewChassisName" class="font-sci text-[11px] font-bold text-sky-300">AVCI ŞASİSİ</div>
+                    <div id="previewSkinName" class="text-[10px] text-slate-400">Siber Camgöbeği</div>
+                </div>
+                <div class="absolute bottom-2 right-2.5 pointer-events-none text-right font-sci text-[9px] sm:text-[10px] text-slate-300 bg-slate-900/80 px-2 py-1 rounded border border-slate-700/70">
+                    <span id="previewStatsSummary">HASAR: 26 | ZIRH: 100 | NAMLU: 1</span>
+                </div>
+            </div>
+
+            <!-- Sekme Düğmeleri -->
+            <div class="grid grid-cols-2 gap-2 mb-2.5 shrink-0">
+                <button id="tabUpgradesBtn" class="font-sci text-xs font-bold py-2 px-3 rounded-xl bg-sky-500/25 border border-sky-400 text-sky-200 cursor-pointer transition">
+                    ⚙️ SİSTEM YÜKSELTMELERİ
+                </button>
+                <button id="tabCosmeticsBtn" class="font-sci text-xs font-bold py-2 px-3 rounded-xl bg-slate-900/70 border border-slate-700 text-slate-400 hover:text-slate-200 cursor-pointer transition">
+                    🎨 GÖVDE & TASARIM
+                </button>
+            </div>
+
+            <!-- Kaydırılabilir İçerik Alanı -->
+            <div class="flex-1 overflow-y-auto custom-scroll pr-1 space-y-2">
+                <!-- Sekme 1: Sistem Yükseltmeleri -->
+                <div id="upgradesTabContent" class="space-y-2"></div>
+
+                <!-- Sekme 2: Gövde & Tasarım -->
+                <div id="cosmeticsTabContent" class="hidden space-y-3">
+                    <div>
+                        <div class="font-sci text-[11px] font-bold text-sky-300 mb-1.5 tracking-wider">KANAT & GÖVDE ŞASİSİ</div>
+                        <div id="chassisGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
+                    </div>
+                    <div>
+                        <div class="font-sci text-[11px] font-bold text-amber-300 mb-1.5 tracking-wider">KAPLAMA & LAZER RENGİ</div>
+                        <div id="skinsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Hangar Alt Buton -->
+            <div class="pt-2.5 mt-2 border-t border-slate-700/70 flex justify-end shrink-0">
+                <button id="saveAndReturnBtn" class="w-full sm:w-auto btn-neon text-white font-sci font-bold py-2.5 px-6 rounded-xl text-xs tracking-wider cursor-pointer">
+                    ✓ KAYDET VE GÖREVE DÖN
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. WEB AUDIO API SES SENTEZLEYİCİ
+         * ============================================================================
+         */
+        class SoundFX {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                try {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                } catch (e) {}
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            playLaser() {
+                if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(860, now);
+                    osc.frequency.exponentialRampToValueAtTime(175, now + 0.11);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.11);
+                } catch (e) {}
+            }
+
+            playEnemyLaser() {
+                if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.exponentialRampToValueAtTime(85, now + 0.15);
+                    gain.gain.setValueAtTime(0.045, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                } catch (e) {}
+            }
+
+            playExplosion(size = 1) {
+                if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const duration = 0.22 + size * 0.12;
+                    const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+                    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.3));
+                    }
+                    const noise = this.ctx.createBufferSource();
+                    noise.buffer = buffer;
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(580, now);
+                    filter.frequency.exponentialRampToValueAtTime(60, now + duration);
+
+                    const gain = this.ctx.createGain();
+                    gain.gain.setValueAtTime(0.2 * Math.min(size, 1.4), now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                    noise.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    noise.start(now);
+                } catch (e) {}
+            }
+
+            playEMP() {
+                if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(110, now);
+                    osc.frequency.exponentialRampToValueAtTime(1350, now + 0.25);
+                    osc.frequency.exponentialRampToValueAtTime(45, now + 0.75);
+                    gain.gain.setValueAtTime(0.28, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.75);
+                } catch (e) {}
+            }
+
+            playPowerup() {
+                if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.setValueAtTime(554.37, now + 0.06);
+                    osc.frequency.setValueAtTime(659.25, now + 0.12);
+                    osc.frequency.setValueAtTime(880, now + 0.18);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } catch (e) {}
+            }
+        }
+
+        const sfx = new SoundFX();
+
+        /**
+         * ============================================================================
+         * 2. KALICI HANGAR VERİSİ, GEMİ ÖZELLEŞTİRME & SİSTEM YÜKSELTMELERİ
+         * ============================================================================
+         */
+        const STORAGE_KEY = 'aether_guardian_save_v1';
+
+        const UPGRADE_CONFIGS = [
+            {
+                id: 'damage',
+                icon: '🔥',
+                name: 'Plazma Topu',
+                desc: 'Lazer çekirdek hasarını artırır.',
+                maxLevel: 5,
+                costs: [500, 1200, 2400, 4200, 7000],
+                statLabel: (lvl) => `Hasar: ${26 + lvl * 8}`
+            },
+            {
+                id: 'barrels',
+                icon: '⚡',
+                name: 'Namlu Sistemi',
+                desc: 'Aynı anda ateşlenen namlu sayısını 1\'den 5\'e çıkarır.',
+                maxLevel: 5,
+                costs: [800, 1800, 3500, 6000, 9500],
+                statLabel: (lvl) => `${Math.min(5, 1 + lvl)} Namlu`
+            },
+            {
+                id: 'armor',
+                icon: '🛡️',
+                name: 'Titanyum Gövde',
+                desc: 'Maksimum zırhı artırır ve her dalga başında onarım sağlar.',
+                maxLevel: 5,
+                costs: [450, 1000, 2000, 3600, 6000],
+                statLabel: (lvl) => `Zırh: ${100 + lvl * 30}`
+            },
+            {
+                id: 'engine',
+                icon: '🚀',
+                name: 'İyon Motoru',
+                desc: 'Gemi manevra tepki hızını ve atış seriliğini artırır.',
+                maxLevel: 5,
+                costs: [400, 950, 1850, 3200, 5200],
+                statLabel: (lvl) => `Hız: +%${lvl * 12}`
+            },
+            {
+                id: 'reactor',
+                icon: '🔮',
+                name: 'Reaktör Çekirdeği',
+                desc: 'EMP Nova enerji dolum hızını ve şok dalgası hasarını artırır.',
+                maxLevel: 5,
+                costs: [600, 1400, 2700, 4500, 7500],
+                statLabel: (lvl) => `EMP Gücü: +%${lvl * 20}`
+            }
+        ];
+
+        const CHASSIS_CATALOG = [
+            {
+                id: 'interceptor',
+                name: 'Avcı (Interceptor)',
+                desc: 'Dengeli aerodinamik çift kanat',
+                cost: 0
+            },
+            {
+                id: 'viper',
+                name: 'Engerek (Viper Delta)',
+                desc: 'İleri eğimli keskin delta kanatlar',
+                cost: 1500
+            },
+            {
+                id: 'dreadnought',
+                name: 'Dretnot (Dreadnought)',
+                desc: 'Ağır zırhlı dörtlü kanat platformu',
+                cost: 3500
+            }
+        ];
+
+        const SKINS_CATALOG = [
+            {
+                id: 'cyber_cyan',
+                name: 'Siber Camgöbeği',
+                cost: 0,
+                primary: '#38bdf8',
+                secondary: '#0284c7',
+                hull: '#1e293b',
+                cockpit: '#7dd3fc',
+                laser: '#38bdf8'
+            },
+            {
+                id: 'crimson_nova',
+                name: 'Kızıl Nova',
+                cost: 1000,
+                primary: '#fb7185',
+                secondary: '#e11d48',
+                hull: '#27131a',
+                cockpit: '#fda4af',
+                laser: '#f43f5e'
+            },
+            {
+                id: 'solar_gold',
+                name: 'Altın İmparator',
+                cost: 2200,
+                primary: '#fbbf24',
+                secondary: '#d97706',
+                hull: '#261e12',
+                cockpit: '#fde68a',
+                laser: '#facc15'
+            },
+            {
+                id: 'emerald_ghost',
+                name: 'Zümrüt Hayalet',
+                cost: 2800,
+                primary: '#34d399',
+                secondary: '#059669',
+                hull: '#112620',
+                cockpit: '#a7f3d0',
+                laser: '#10b981'
+            },
+            {
+                id: 'quantum_violet',
+                name: 'Mor Kuantum',
+                cost: 4000,
+                primary: '#c084fc',
+                secondary: '#7c3aed',
+                hull: '#1e1330',
+                cockpit: '#e9d5ff',
+                laser: '#d946ef'
+            }
+        ];
+
+        function loadSaveData() {
+            const defaults = {
+                credits: 0,
+                highScore: 0,
+                upgrades: {
+                    damage: 0,
+                    barrels: 0,
+                    armor: 0,
+                    engine: 0,
+                    reactor: 0
+                },
+                unlockedChassis: ['interceptor'],
+                equippedChassis: 'interceptor',
+                unlockedSkins: ['cyber_cyan'],
+                equippedSkin: 'cyber_cyan'
+            };
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return defaults;
+                const parsed = JSON.parse(raw);
+                return {
+                    ...defaults,
+                    ...parsed,
+                    upgrades: { ...defaults.upgrades, ...(parsed.upgrades || {}) },
+                    unlockedChassis: Array.isArray(parsed.unlockedChassis) ? parsed.unlockedChassis : ['interceptor'],
+                    unlockedSkins: Array.isArray(parsed.unlockedSkins) ? parsed.unlockedSkins : ['cyber_cyan']
+                };
+            } catch (e) {
+                return defaults;
+            }
+        }
+
+        let saveData = loadSaveData();
+
+        function persistSaveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+            } catch (e) {}
+            syncCreditDisplays();
+        }
+
+        function getEquippedSkin() {
+            return SKINS_CATALOG.find(s => s.id === saveData.equippedSkin) || SKINS_CATALOG[0];
+        }
+
+        function getEquippedChassis() {
+            return CHASSIS_CATALOG.find(c => c.id === saveData.equippedChassis) || CHASSIS_CATALOG[0];
+        }
+
+        function getComputedShipStats() {
+            const u = saveData.upgrades;
+            return {
+                damage: 26 + u.damage * 8,
+                barrels: Math.min(5, 1 + u.barrels),
+                maxHp: 100 + u.armor * 30,
+                waveHeal: u.armor * 8,
+                lerpSpeed: 0.22 + u.engine * 0.032,
+                fireRate: Math.max(5, 9 - Math.floor(u.engine * 0.7)),
+                empChargeMult: 1 + u.reactor * 0.2,
+                empDamage: 200 + u.reactor * 60
+            };
+        }
+
+        /**
+         * ============================================================================
+         * 3. DOM REFERANSLARI, DPR ÖLÇEKLEME VE OYUN DURUMU
+         * ============================================================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const overlayModal = document.getElementById('overlayModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalSubtitle = document.getElementById('modalSubtitle');
+        const gameOverStats = document.getElementById('gameOverStats');
+        const finalScoreEl = document.getElementById('finalScore');
+        const finalWaveEl = document.getElementById('finalWave');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const statusBox = document.getElementById('statusBox');
+        const hudToast = document.getElementById('hudToast');
+
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const doubleScoreBadge = document.getElementById('doubleScoreBadge');
+        const hudCreditDisplay = document.getElementById('hudCreditDisplay');
+        const modalCreditDisplay = document.getElementById('modalCreditDisplay');
+        const hangarCreditDisplay = document.getElementById('hangarCreditDisplay');
+        const waveDisplay = document.getElementById('waveDisplay');
+        const threatBadge = document.getElementById('threatBadge');
+        const weaponLevelBadge = document.getElementById('weaponLevelBadge');
+        const hpBar = document.getElementById('hpBar');
+        const hpText = document.getElementById('hpText');
+        const energyBar = document.getElementById('energyBar');
+        const energyText = document.getElementById('energyText');
+
+        const toggleModeBtn = document.getElementById('toggleModeBtn');
+        const modeIndicatorDot = document.getElementById('modeIndicatorDot');
+        const modeText = document.getElementById('modeText');
+        const muteBtn = document.getElementById('muteBtn');
+        const mobileEmpBtn = document.getElementById('mobileEmpBtn');
+
+        const camWrapper = document.getElementById('camWrapper');
+        const minimizeCamBtn = document.getElementById('minimizeCamBtn');
+        const gestureBadge = document.getElementById('gestureBadge');
+        const camPlaceholder = document.getElementById('camPlaceholder');
+        const camPlaceholderText = document.getElementById('camPlaceholderText');
+
+        // Hangar DOM
+        const hangarModal = document.getElementById('hangarModal');
+        const hangarPreviewCanvas = document.getElementById('hangarPreviewCanvas');
+        const hangarPreviewCtx = hangarPreviewCanvas.getContext('2d');
+        const previewChassisName = document.getElementById('previewChassisName');
+        const previewSkinName = document.getElementById('previewSkinName');
+        const previewStatsSummary = document.getElementById('previewStatsSummary');
+        const tabUpgradesBtn = document.getElementById('tabUpgradesBtn');
+        const tabCosmeticsBtn = document.getElementById('tabCosmeticsBtn');
+        const upgradesTabContent = document.getElementById('upgradesTabContent');
+        const cosmeticsTabContent = document.getElementById('cosmeticsTabContent');
+        const chassisGrid = document.getElementById('chassisGrid');
+        const skinsGrid = document.getElementById('skinsGrid');
+
+        function syncCreditDisplays() {
+            const formatted = saveData.credits.toLocaleString('tr-TR');
+            hudCreditDisplay.textContent = formatted;
+            modalCreditDisplay.textContent = formatted;
+            hangarCreditDisplay.textContent = formatted;
+            highScoreDisplay.textContent = saveData.highScore.toLocaleString('tr-TR');
+        }
+
+        // Mantıksal ekran boyutları
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let entityScale = 1;
+
+        let isRunning = false;
+        let controlMode = 'mouse'; // 'camera' veya 'mouse'
+        let cameraActive = false;
+        let toastTimer = null;
+
+        // Oyun İstatistikleri & Kademeli Zorluk
+        let score = 0;
+        let wave = 1;
+        let elapsedSeconds = 0;
+        let threatLevel = 1.0;
+        let enemiesDefeatedInWave = 0;
+        let bossSpawnedForWave = 0;
+        let screenShake = 0;
+        let empShockwave = null;
+        let lastFrameTime = performance.now();
+
+        // Oyuncu Gemisi
+        const player = {
+            x: width / 2,
+            y: height * 0.8,
+            targetX: width / 2,
+            targetY: height * 0.8,
+            vx: 0,
+            radius: 22,
+            hp: 100,
+            maxHp: 100,
+            energy: 30,
+            maxEnergy: 100,
+            fireCooldown: 0,
+            fireRate: 9,
+            bonusBarrels: 0,
+            rapidFireTimer: 0,
+            doubleScoreTimer: 0,
+            isFiring: false,
+            isTouching: false,
+            invulnerable: 0
+        };
+
+        // Oyun Nesneleri
+        let stars = [];
+        let lasers = [];
+        let enemyLasers = [];
+        let enemies = [];
+        let particles = [];
+        let powerups = [];
+        let floatingTexts = [];
+
+        function resizeCanvas() {
+            const rect = document.body.getBoundingClientRect();
+            width = Math.max(300, rect.width || window.innerWidth);
+            height = Math.max(400, rect.height || window.innerHeight);
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            canvas.style.width = width + 'px';
+            canvas.style.height = height + 'px';
+
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            entityScale = Math.max(0.76, Math.min(1.05, Math.min(width, height) / 720));
+            player.radius = Math.round(23 * entityScale);
+
+            player.x = Math.max(player.radius + 8, Math.min(width - player.radius - 8, player.x));
+            player.y = Math.max(player.radius + 30, Math.min(height - player.radius - 16, player.y));
+            player.targetX = Math.max(player.radius + 8, Math.min(width - player.radius - 8, player.targetX));
+            player.targetY = Math.max(player.radius + 30, Math.min(height - player.radius - 16, player.targetY));
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
+        resizeCanvas();
+
+        function showHudToast(msg, duration = 4000) {
+            hudToast.textContent = msg;
+            hudToast.classList.remove('hidden');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                hudToast.classList.add('hidden');
+            }, duration);
+        }
+
+        /**
+         * ============================================================================
+         * 4. MEDIAPIPE HANDS & DOĞRUDAN GETUSERMEDIA YÖNETİMİ
+         * ============================================================================
+         */
+        const videoElement = document.getElementById('inputVideo');
+        const camCanvas = document.getElementById('camCanvas');
+        const camCtx = camCanvas.getContext('2d');
+
+        let handsInstance = null;
+        let mediaStream = null;
+        let isProcessingFrame = false;
+        let visionLoopId = null;
+        let lastVisionTime = 0;
+
+        function getDistance(p1, p2) {
+            return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        }
+
+        function analyzeHandGestures(landmarks) {
+            const wrist = landmarks[0];
+            const thumbTip = landmarks[4];
+            const indexTip = landmarks[8];
+            const middleMcp = landmarks[9];
+            const middleTip = landmarks[12];
+            const ringTip = landmarks[16];
+            const pinkyTip = landmarks[20];
+
+            const palmSize = Math.max(0.05, getDistance(wrist, middleMcp));
+
+            // Aynalı X ekseni ve kenar dolgulu haritalama
+            const centerX = 1 - ((wrist.x + middleMcp.x) * 0.5);
+            const centerY = (wrist.y + middleMcp.y) * 0.5;
+
+            const mappedX = Math.max(0.04, Math.min(0.96, (centerX - 0.12) / 0.76));
+            const mappedY = Math.max(0.08, Math.min(0.94, (centerY - 0.12) / 0.76));
+
+            if (controlMode === 'camera') {
+                player.targetX = mappedX * width;
+                player.targetY = mappedY * height;
+            }
+
+            // Yumruk (EMP Nova) tespiti
+            const dIndex = getDistance(indexTip, wrist) / palmSize;
+            const dMiddle = getDistance(middleTip, wrist) / palmSize;
+            const dRing = getDistance(ringTip, wrist) / palmSize;
+            const dPinky = getDistance(pinkyTip, wrist) / palmSize;
+            const isFist = (dIndex < 1.18 && dMiddle < 1.18 && dRing < 1.12 && dPinky < 1.08);
+
+            // Kıstırma (Pinch -> Lazer Ateşi) tespiti
+            const pinchDist = getDistance(thumbTip, indexTip) / palmSize;
+            const isPinching = pinchDist < 0.45;
+
+            if (controlMode === 'camera') {
+                if (isFist && player.energy >= player.maxEnergy) {
+                    triggerEMP();
+                    gestureBadge.textContent = "⚡ EMP NOVA!";
+                    gestureBadge.className = "absolute bottom-1 left-1 right-1 bg-purple-950/90 border border-purple-400 rounded px-1 py-0.5 text-[8px] sm:text-[9px] font-sci text-center text-purple-200 truncate";
+                } else if (isFist) {
+                    player.isFiring = false;
+                    gestureBadge.textContent = `✊ EMP %${Math.floor(player.energy)}`;
+                    gestureBadge.className = "absolute bottom-1 left-1 right-1 bg-slate-900/90 border border-amber-400/50 rounded px-1 py-0.5 text-[8px] sm:text-[9px] font-sci text-center text-amber-300 truncate";
+                } else if (isPinching) {
+                    player.isFiring = true;
+                    gestureBadge.textContent = "🔥 ATEŞ";
+                    gestureBadge.className = "absolute bottom-1 left-1 right-1 bg-emerald-950/90 border border-emerald-400 rounded px-1 py-0.5 text-[8px] sm:text-[9px] font-sci text-center text-emerald-300 truncate";
+                } else {
+                    player.isFiring = false;
+                    gestureBadge.textContent = "🖐️ UÇUŞ";
+                    gestureBadge.className = "absolute bottom-1 left-1 right-1 bg-slate-950/85 border border-sky-500/40 rounded px-1 py-0.5 text-[8px] sm:text-[9px] font-sci text-center text-sky-300 truncate";
+                }
+            }
+        }
+
+        function onHandsResults(results) {
+            if (!cameraActive) return;
+            const vw = videoElement.videoWidth || 320;
+            const vh = videoElement.videoHeight || 240;
+            if (camCanvas.width !== vw || camCanvas.height !== vh) {
+                camCanvas.width = vw;
+                camCanvas.height = vh;
+            }
+
+            camCtx.save();
+            camCtx.clearRect(0, 0, vw, vh);
+            if (results.image) {
+                camCtx.drawImage(results.image, 0, 0, vw, vh);
+            }
+            camCtx.fillStyle = 'rgba(3, 10, 24, 0.32)';
+            camCtx.fillRect(0, 0, vw, vh);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                if (typeof drawConnectors === 'function' && typeof HAND_CONNECTIONS !== 'undefined') {
+                    drawConnectors(camCtx, landmarks, HAND_CONNECTIONS, { color: '#38bdf8', lineWidth: 2 });
+                    drawLandmarks(camCtx, landmarks, { color: '#f43f5e', lineWidth: 1, radius: 2.5 });
+                }
+                analyzeHandGestures(landmarks);
+            } else if (controlMode === 'camera') {
+                player.isFiring = false;
+                gestureBadge.textContent = "EL GÖSTERİN";
+                gestureBadge.className = "absolute bottom-1 left-1 right-1 bg-rose-950/85 border border-rose-500/50 rounded px-1 py-0.5 text-[8px] sm:text-[9px] font-sci text-center text-rose-300 animate-pulse-fast truncate";
+            }
+            camCtx.restore();
+        }
+
+        function stopCameraStream() {
+            cameraActive = false;
+            isProcessingFrame = false;
+            if (visionLoopId) {
+                cancelAnimationFrame(visionLoopId);
+                visionLoopId = null;
+            }
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => {
+                    try { track.stop(); } catch (e) {}
+                });
+                mediaStream = null;
+            }
+            videoElement.srcObject = null;
+            camPlaceholder.classList.remove('hidden');
+            camPlaceholderText.textContent = "Kamera Kapalı";
+        }
+
+        async function visionFrameLoop(now) {
+            if (!cameraActive) return;
+            visionLoopId = requestAnimationFrame(visionFrameLoop);
+
+            if (now - lastVisionTime < 30 || isProcessingFrame) return;
+            if (!handsInstance || videoElement.readyState < 2 || videoElement.paused) return;
+
+            lastVisionTime = now;
+            isProcessingFrame = true;
+            try {
+                await handsInstance.send({ image: videoElement });
+            } catch (err) {
+                // Tekil kare hatalarını yut
+            } finally {
+                isProcessingFrame = false;
+            }
+        }
+
+        async function startMediaPipeCamera() {
+            try {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    throw new Error("Tarayıcı kamera API'sini desteklemiyor veya HTTPS bağlantısı yok.");
+                }
+                if (typeof Hands === 'undefined') {
+                    throw new Error("MediaPipe Hands modülü yüklenemedi. İnternet bağlantınızı kontrol edin.");
+                }
+
+                showModalStatus("Kamera ve yapay zeka el takibi başlatılıyor...", "info");
+                stopCameraStream();
+
+                if (!handsInstance) {
+                    handsInstance = new Hands({
+                        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+                    });
+                    handsInstance.setOptions({
+                        maxNumHands: 1,
+                        modelComplexity: 1,
+                        minDetectionConfidence: 0.62,
+                        minTrackingConfidence: 0.58
+                    });
+                    handsInstance.onResults(onHandsResults);
+                }
+
+                try {
+                    mediaStream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            facingMode: 'user',
+                            width: { ideal: 320 },
+                            height: { ideal: 240 }
+                        },
+                        audio: false
+                    });
+                } catch (constraintErr) {
+                    mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                }
+
+                videoElement.srcObject = mediaStream;
+                await videoElement.play();
+
+                cameraActive = true;
+                camPlaceholder.classList.add('hidden');
+                setControlMode('camera');
+                hideModalStatus();
+
+                lastVisionTime = performance.now();
+                visionLoopId = requestAnimationFrame(visionFrameLoop);
+                return true;
+            } catch (err) {
+                stopCameraStream();
+                setControlMode('mouse');
+                const errMsg = "Kamera açılamadı (" + (err.name === 'NotAllowedError' ? 'İzin verilmedi' : (err.message || 'Cihaz bulunamadı')) + "). Fare/Dokunmatik moda geçildi.";
+                showModalStatus(errMsg, "error");
+                showHudToast(errMsg, 5000);
+                return false;
+            }
+        }
+
+        function setControlMode(mode) {
+            controlMode = mode;
+            if (mode === 'camera') {
+                modeText.textContent = "Kamera (El)";
+                modeIndicatorDot.className = "w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0";
+                gestureBadge.textContent = "EL BEKLENİYOR";
+            } else {
+                player.isFiring = false;
+                modeText.textContent = "Fare / Dokunmatik";
+                modeIndicatorDot.className = "w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0";
+                gestureBadge.textContent = "FARE / DOKUNMATİK";
+                gestureBadge.className = "absolute bottom-1 left-1 right-1 bg-slate-950/85 border border-amber-500/40 rounded px-1 py-0.5 text-[8px] sm:text-[9px] font-sci text-center text-amber-300 truncate";
+            }
+        }
+
+        function showModalStatus(msg, type = "info") {
+            statusBox.textContent = msg;
+            statusBox.classList.remove('hidden', 'bg-amber-500/10', 'border-amber-500/40', 'text-amber-200', 'bg-sky-500/10', 'border-sky-500/40', 'text-sky-200');
+            if (type === 'error') {
+                statusBox.classList.add('bg-amber-500/10', 'border-amber-500/40', 'text-amber-200');
+            } else {
+                statusBox.classList.add('bg-sky-500/10', 'border-sky-500/40', 'text-sky-200');
+            }
+        }
+
+        function hideModalStatus() {
+            statusBox.classList.add('hidden');
+        }
+
+        minimizeCamBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isMin = camWrapper.classList.toggle('minimized');
+            minimizeCamBtn.textContent = isMin ? '◰' : '◱';
+            gestureBadge.classList.toggle('hidden', isMin);
+        });
+
+        /**
+         * ============================================================================
+         * 5. FARE, DOKUNMATİK VE KLAVYE KONTROLLERİ
+         * ============================================================================
+         */
+        window.addEventListener('mousemove', (e) => {
+            if (!isRunning || controlMode !== 'mouse') return;
+            player.targetX = e.clientX;
+            player.targetY = e.clientY;
+        });
+
+        window.addEventListener('mousedown', (e) => {
+            if (!isRunning || controlMode !== 'mouse') return;
+            if (e.target.closest('button')) return;
+            if (e.button === 0) player.isFiring = true;
+            if (e.button === 2 && player.energy >= player.maxEnergy) triggerEMP();
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (controlMode !== 'mouse') return;
+            if (e.button === 0) player.isFiring = false;
+        });
+
+        window.addEventListener('contextmenu', (e) => {
+            if (isRunning) e.preventDefault();
+        });
+
+        let lastTapTime = 0;
+        canvas.addEventListener('touchstart', (e) => {
+            if (!isRunning) return;
+            if (controlMode === 'camera') {
+                stopCameraStream();
+                setControlMode('mouse');
+            }
+            const now = Date.now();
+            if (now - lastTapTime < 280 && player.energy >= player.maxEnergy) {
+                triggerEMP();
+            }
+            lastTapTime = now;
+
+            const touch = e.touches[0];
+            player.targetX = touch.clientX;
+            player.targetY = Math.max(40, touch.clientY - 45);
+            player.isTouching = true;
+            player.isFiring = true;
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (!isRunning || !player.isTouching) return;
+            const touch = e.touches[0];
+            player.targetX = touch.clientX;
+            player.targetY = Math.max(40, touch.clientY - 45);
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', () => {
+            player.isTouching = false;
+            if (controlMode === 'mouse') player.isFiring = false;
+        });
+
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (!isRunning) return;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (player.energy >= player.maxEnergy && controlMode === 'camera') {
+                    triggerEMP();
+                } else {
+                    player.isFiring = true;
+                }
+            }
+            if ((e.code === 'KeyE' || e.code === 'ShiftLeft') && player.energy >= player.maxEnergy) {
+                triggerEMP();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+            if (e.code === 'Space' && controlMode === 'mouse') {
+                player.isFiring = false;
+            }
+        });
+
+        function handleKeyboardMovement() {
+            if (controlMode !== 'mouse') return;
+            const stats = getComputedShipStats();
+            const speed = 10 + (stats.lerpSpeed - 0.22) * 25;
+            if (keys['ArrowLeft'] || keys['KeyA']) player.targetX -= speed;
+            if (keys['ArrowRight'] || keys['KeyD']) player.targetX += speed;
+            if (keys['ArrowUp'] || keys['KeyW']) player.targetY -= speed;
+            if (keys['ArrowDown'] || keys['KeyS']) player.targetY += speed;
+
+            player.targetX = Math.max(player.radius + 8, Math.min(width - player.radius - 8, player.targetX));
+            player.targetY = Math.max(player.radius + 35, Math.min(height - player.radius - 16, player.targetY));
+        }
+
+        /**
+         * ============================================================================
+         * 6. ORTAK GEMİ ÇİZİM MOTORU (ANA OYUN + CANLI HANGAR ÖNİZLEMESİ)
+         * ============================================================================
+         */
+        function renderCustomShip(targetCtx, x, y, scale, tilt, chassisId, skin, isFiring, empReady, activeBarrels) {
+            targetCtx.save();
+            targetCtx.translate(x, y);
+            targetCtx.scale(scale, scale);
+
+            targetCtx.scale(1 - Math.abs(tilt) * 0.3, 1);
+            targetCtx.rotate(tilt * 0.35);
+
+            // Motor Alevi
+            const engineBoost = 1 + saveData.upgrades.engine * 0.14;
+            const flameHeight = (16 + Math.random() * 11 + (isFiring ? 7 : 0)) * engineBoost;
+            const gradFlame = targetCtx.createLinearGradient(0, 14, 0, 14 + flameHeight);
+            gradFlame.addColorStop(0, skin.primary);
+            gradFlame.addColorStop(0.55, skin.secondary);
+            gradFlame.addColorStop(1, 'transparent');
+
+            targetCtx.fillStyle = gradFlame;
+            if (chassisId === 'dreadnought') {
+                // Çift egzoz alevi
+                targetCtx.beginPath();
+                targetCtx.moveTo(-14, 15);
+                targetCtx.lineTo(-8, 15 + flameHeight * 0.9);
+                targetCtx.lineTo(-2, 15);
+                targetCtx.moveTo(2, 15);
+                targetCtx.lineTo(8, 15 + flameHeight * 0.9);
+                targetCtx.lineTo(14, 15);
+                targetCtx.fill();
+            } else {
+                targetCtx.beginPath();
+                targetCtx.moveTo(-9, 15);
+                targetCtx.lineTo(0, 15 + flameHeight);
+                targetCtx.lineTo(9, 15);
+                targetCtx.closePath();
+                targetCtx.fill();
+            }
+
+            // EMP Hazır Halesi
+            if (empReady) {
+                targetCtx.strokeStyle = 'rgba(217, 70, 239, 0.65)';
+                targetCtx.lineWidth = 2;
+                targetCtx.beginPath();
+                targetCtx.arc(0, 0, 35 + Math.sin(Date.now() * 0.01) * 3.5, 0, Math.PI * 2);
+                targetCtx.stroke();
+            }
+
+            // Şasi Tipine Göre Kanat Geometrisi
+            targetCtx.fillStyle = skin.hull;
+            targetCtx.strokeStyle = skin.primary;
+            targetCtx.lineWidth = 2;
+
+            if (chassisId === 'viper') {
+                // Engerek (Viper Delta) — İleri eğimli keskin kanatlar
+                targetCtx.beginPath();
+                targetCtx.moveTo(0, -28);
+                targetCtx.lineTo(10, -8);
+                targetCtx.lineTo(29, 8);
+                targetCtx.lineTo(23, 18);
+                targetCtx.lineTo(9, 13);
+                targetCtx.lineTo(0, 20);
+                targetCtx.lineTo(-9, 13);
+                targetCtx.lineTo(-23, 18);
+                targetCtx.lineTo(-29, 8);
+                targetCtx.lineTo(-10, -8);
+                targetCtx.closePath();
+                targetCtx.fill();
+                targetCtx.stroke();
+            } else if (chassisId === 'dreadnought') {
+                // Dretnot — Ağır zırhlı dörtlü kanat
+                targetCtx.beginPath();
+                targetCtx.moveTo(0, -25);
+                targetCtx.lineTo(13, -12);
+                targetCtx.lineTo(28, -2);
+                targetCtx.lineTo(28, 16);
+                targetCtx.lineTo(15, 19);
+                targetCtx.lineTo(9, 14);
+                targetCtx.lineTo(0, 21);
+                targetCtx.lineTo(-9, 14);
+                targetCtx.lineTo(-15, 19);
+                targetCtx.lineTo(-28, 16);
+                targetCtx.lineTo(-28, -2);
+                targetCtx.lineTo(-13, -12);
+                targetCtx.closePath();
+                targetCtx.fill();
+                targetCtx.stroke();
+            } else {
+                // Standart Avcı (Interceptor)
+                targetCtx.beginPath();
+                targetCtx.moveTo(0, -26);
+                targetCtx.lineTo(26, 16);
+                targetCtx.lineTo(11, 13);
+                targetCtx.lineTo(0, 20);
+                targetCtx.lineTo(-11, 13);
+                targetCtx.lineTo(-26, 16);
+                targetCtx.closePath();
+                targetCtx.fill();
+                targetCtx.stroke();
+            }
+
+            // İç Gövde Zırh Plakası
+            targetCtx.fillStyle = '#090d1a';
+            targetCtx.beginPath();
+            targetCtx.moveTo(0, -21);
+            targetCtx.lineTo(9, 11);
+            targetCtx.lineTo(0, 7);
+            targetCtx.lineTo(-9, 11);
+            targetCtx.closePath();
+            targetCtx.fill();
+
+            // Kokpit Camı
+            const cockpitGrad = targetCtx.createLinearGradient(0, -11, 0, 5);
+            cockpitGrad.addColorStop(0, skin.cockpit);
+            cockpitGrad.addColorStop(1, skin.secondary);
+            targetCtx.fillStyle = cockpitGrad;
+            targetCtx.beginPath();
+            targetCtx.ellipse(0, -4, 4, 9, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            // Namlu Sayısına Göre Kanat Silahları
+            targetCtx.fillStyle = skin.laser;
+            if (activeBarrels >= 2) {
+                targetCtx.fillRect(-16, 0, 3, 10);
+                targetCtx.fillRect(13, 0, 3, 10);
+            }
+            if (activeBarrels >= 4) {
+                targetCtx.fillRect(-24, 5, 3, 9);
+                targetCtx.fillRect(21, 5, 3, 9);
+            }
+
+            targetCtx.restore();
+        }
+
+        /**
+         * ============================================================================
+         * 7. OYUN MEKANİKLERİ, KADEMELİ ZORLUK VE BOSS SİSTEMİ
+         * ============================================================================
+         */
+        function initStars() {
+            stars = [];
+            for (let i = 0; i < 145; i++) {
+                stars.push({
+                    x: (Math.random() - 0.5) * width * 2,
+                    y: (Math.random() - 0.5) * height * 2,
+                    z: Math.random() * width,
+                    color: Math.random() > 0.82 ? '#38bdf8' : (Math.random() > 0.88 ? '#c084fc' : '#ffffff')
+                });
+            }
+        }
+
+        function spawnFloatingText(x, y, text, color = '#38bdf8') {
+            floatingTexts.push({
+                x: Math.max(65, Math.min(width - 65, x)),
+                y,
+                text,
+                color,
+                life: 1.0,
+                vy: -1.4
+            });
+        }
+
+        function createExplosion(x, y, color, count = 18, scale = 1) {
+            sfx.playExplosion(scale);
+            screenShake = Math.min(20, screenShake + 4.5 * scale);
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = (Math.random() * 4.8 + 1.4) * scale;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    radius: (Math.random() * 3.2 + 1.3) * scale,
+                    color: i % 3 === 0 ? '#ffffff' : color,
+                    life: 1.0,
+                    decay: Math.random() * 0.032 + 0.022
+                });
+            }
+        }
+
+        function triggerEMP() {
+            if (player.energy < player.maxEnergy) return;
+            const stats = getComputedShipStats();
+            player.energy = 0;
+            sfx.playEMP();
+            screenShake = 24;
+
+            empShockwave = {
+                x: player.x,
+                y: player.y,
+                radius: 12,
+                maxRadius: Math.max(width, height) * 1.15,
+                alpha: 1
+            };
+
+            spawnFloatingText(player.x, player.y - 36, "⚡ EMP NOVA!", "#e879f9");
+            enemyLasers = [];
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                e.hp -= stats.empDamage * (0.8 + threatLevel * 0.25);
+                createExplosion(e.x, e.y, e.color, 12, 0.75);
+                if (e.hp <= 0) {
+                    handleEnemyDestroyed(e, i, false);
+                }
+            }
+            updateHUD();
+        }
+
+        function getActiveBarrelCount() {
+            const stats = getComputedShipStats();
+            return Math.min(5, stats.barrels + player.bonusBarrels);
+        }
+
+        function firePlayerWeapon() {
+            if (player.fireCooldown > 0) return;
+            sfx.playLaser();
+
+            const stats = getComputedShipStats();
+            const skin = getEquippedSkin();
+            const rapidMult = player.rapidFireTimer > 0 ? 0.62 : 1;
+            player.fireCooldown = Math.max(3, Math.round(stats.fireRate * rapidMult));
+
+            const barrels = getActiveBarrelCount();
+            const dmg = stats.damage;
+            const lColor = skin.laser;
+
+            if (barrels === 1) {
+                lasers.push({ x: player.x, y: player.y - 20 * entityScale, vx: 0, vy: -17, damage: dmg, color: lColor });
+            } else if (barrels === 2) {
+                const off = 12 * entityScale;
+                lasers.push({ x: player.x - off, y: player.y - 14 * entityScale, vx: 0, vy: -17.5, damage: dmg * 0.85, color: lColor });
+                lasers.push({ x: player.x + off, y: player.y - 14 * entityScale, vx: 0, vy: -17.5, damage: dmg * 0.85, color: lColor });
+            } else if (barrels === 3) {
+                const off = 15 * entityScale;
+                lasers.push({ x: player.x, y: player.y - 22 * entityScale, vx: 0, vy: -18, damage: dmg * 0.9, color: lColor });
+                lasers.push({ x: player.x - off, y: player.y - 11 * entityScale, vx: -1.4, vy: -17.5, damage: dmg * 0.75, color: lColor });
+                lasers.push({ x: player.x + off, y: player.y - 11 * entityScale, vx: 1.4, vy: -17.5, damage: dmg * 0.75, color: lColor });
+            } else if (barrels === 4) {
+                const off1 = 10 * entityScale;
+                const off2 = 21 * entityScale;
+                lasers.push({ x: player.x - off1, y: player.y - 18 * entityScale, vx: -0.4, vy: -18.5, damage: dmg * 0.75, color: lColor });
+                lasers.push({ x: player.x + off1, y: player.y - 18 * entityScale, vx: 0.4, vy: -18.5, damage: dmg * 0.75, color: lColor });
+                lasers.push({ x: player.x - off2, y: player.y - 9 * entityScale, vx: -2.2, vy: -17.5, damage: dmg * 0.65, color: lColor });
+                lasers.push({ x: player.x + off2, y: player.y - 9 * entityScale, vx: 2.2, vy: -17.5, damage: dmg * 0.65, color: lColor });
+            } else {
+                // 5 Namlu Penta Baraj
+                const off1 = 12 * entityScale;
+                const off2 = 23 * entityScale;
+                lasers.push({ x: player.x, y: player.y - 23 * entityScale, vx: 0, vy: -19, damage: dmg * 0.8, color: lColor });
+                lasers.push({ x: player.x - off1, y: player.y - 16 * entityScale, vx: -1.1, vy: -18.5, damage: dmg * 0.68, color: lColor });
+                lasers.push({ x: player.x + off1, y: player.y - 16 * entityScale, vx: 1.1, vy: -18.5, damage: dmg * 0.68, color: lColor });
+                lasers.push({ x: player.x - off2, y: player.y - 8 * entityScale, vx: -2.6, vy: -17.5, damage: dmg * 0.6, color: lColor });
+                lasers.push({ x: player.x + off2, y: player.y - 8 * entityScale, vx: 2.6, vy: -17.5, damage: dmg * 0.6, color: lColor });
+            }
+        }
+
+        // Düşman Üretici (Scout, Viper, Cruiser ve Her 3 Dalgada Bir Komuta Gemisi Boss)
+        let enemySpawnTimer = 0;
+
+        function spawnBossEnemy() {
+            const hp = (480 + wave * 180) * (0.9 + threatLevel * 0.25);
+            const radius = 44 * entityScale;
+            enemies.push({
+                x: width / 2,
+                y: -60,
+                vx: 1.8 + threatLevel * 0.2,
+                vy: 1.4,
+                targetY: Math.max(95, height * 0.18),
+                type: 'boss',
+                hp,
+                maxHp: hp,
+                radius,
+                color: '#f59e0b',
+                points: 2000 * wave,
+                shootTimer: 55,
+                phase: 0
+            });
+            spawnFloatingText(width / 2, height * 0.36, "⚠️ KOMUTA GEMİSİ YAKLAŞIYOR!", "#fbbf24");
+            sfx.playPowerup();
+        }
+
+        function createSingleEnemy(forcedType = null, forcedX = null, yOffset = 0) {
+            const rand = Math.random();
+            let type = forcedType || 'scout';
+
+            if (!forcedType) {
+                if (threatLevel >= 1.8 && rand > 0.82) {
+                    type = 'cruiser';
+                } else if (threatLevel >= 1.35 && rand > 0.56) {
+                    type = 'viper';
+                }
+            }
+
+            let hp = (28 + wave * 9) * (0.85 + threatLevel * 0.26);
+            let radius = 19 * entityScale;
+            let speedY = (2.4 + threatLevel * 0.65);
+            let vx = (Math.random() - 0.5) * 1.6;
+            let color = '#f43f5e';
+            let points = 100;
+
+            if (type === 'viper') {
+                hp = (38 + wave * 11) * (0.85 + threatLevel * 0.24);
+                radius = 19 * entityScale;
+                speedY = 3.1 + threatLevel * 0.72;
+                vx = 0;
+                color = '#22d3ee';
+                points = 240;
+            } else if (type === 'cruiser') {
+                hp = (145 + wave * 32) * (0.85 + threatLevel * 0.3);
+                radius = 31 * entityScale;
+                speedY = 1.15 + Math.min(threatLevel * 0.28, 1.4);
+                vx = (Math.random() - 0.5) * 1.1;
+                color = '#a855f7';
+                points = 520;
+            }
+
+            const margin = radius + 16;
+            const spawnX = forcedX !== null
+                ? Math.max(margin, Math.min(width - margin, forcedX))
+                : Math.random() * Math.max(40, width - margin * 2) + margin;
+
+            enemies.push({
+                x: spawnX,
+                y: -36 - yOffset,
+                vx,
+                vy: speedY,
+                type,
+                hp,
+                maxHp: hp,
+                radius,
+                color,
+                points: Math.round(points * (1 + (threatLevel - 1) * 0.25)),
+                shootTimer: Math.max(36, (85 - threatLevel * 12) + Math.random() * 40),
+                phase: Math.random() * Math.PI * 2
+            });
+        }
+
+        function spawnEnemyWaveGroup() {
+            // Her 3 dalgada bir Boss doğur
+            if (wave % 3 === 0 && bossSpawnedForWave !== wave) {
+                bossSpawnedForWave = wave;
+                spawnBossEnemy();
+                return;
+            }
+
+            const formationChance = Math.min(0.55, (threatLevel - 1.15) * 0.28);
+            if (threatLevel >= 1.35 && Math.random() < formationChance) {
+                const count = threatLevel >= 2.2 ? 3 : 2;
+                const baseX = Math.random() * (width - 160) + 80;
+                const spacing = 54 * entityScale;
+                for (let i = 0; i < count; i++) {
+                    const offset = (i - (count - 1) / 2) * spacing;
+                    createSingleEnemy(i === 0 && threatLevel > 1.75 ? 'viper' : 'scout', baseX + offset, Math.abs(offset) * 0.4);
+                }
+            } else {
+                createSingleEnemy();
+            }
+        }
+
+        function handleEnemyDestroyed(enemy, index, grantEnergy = true) {
+            const isBoss = enemy.type === 'boss';
+            createExplosion(
+                enemy.x,
+                enemy.y,
+                enemy.color,
+                isBoss ? 48 : (enemy.type === 'cruiser' ? 28 : 15),
+                isBoss ? 1.8 : (enemy.type === 'cruiser' ? 1.3 : 0.95)
+            );
+
+            const scoreMult = player.doubleScoreTimer > 0 ? 2 : 1;
+            const gained = enemy.points * scoreMult;
+            score += gained;
+            enemiesDefeatedInWave += isBoss ? 5 : 1;
+
+            if (isBoss) {
+                spawnFloatingText(enemy.x, enemy.y, `BOSS YOK EDİLDİ! +${gained}`, "#fbbf24");
+            }
+
+            if (grantEnergy) {
+                const stats = getComputedShipStats();
+                const baseGain = isBoss ? 50 : (enemy.type === 'cruiser' ? 24 : 11);
+                player.energy = Math.min(player.maxEnergy, player.energy + baseGain * stats.empChargeMult);
+            }
+
+            // Güçlendirme küreleri (Hızlı Ateş, Kalkan Yenileme, Çifte Puan)
+            if (isBoss || Math.random() < 0.19) {
+                const r = Math.random();
+                const pType = r < 0.4 ? 'rapid' : (r < 0.75 ? 'heal' : 'double');
+                powerups.push({
+                    x: enemy.x,
+                    y: enemy.y,
+                    vy: 2.3,
+                    type: pType,
+                    radius: 15 * entityScale,
+                    pulse: 0
+                });
+            }
+
+            // Dalga ilerlemesi
+            const targetKills = 7 + wave * 3;
+            if (enemiesDefeatedInWave >= targetKills) {
+                wave++;
+                enemiesDefeatedInWave = 0;
+                const stats = getComputedShipStats();
+                if (stats.waveHeal > 0) {
+                    player.hp = Math.min(player.maxHp, player.hp + stats.waveHeal);
+                }
+                sfx.playPowerup();
+                spawnFloatingText(width / 2, height * 0.34, `DALGA ${wave} // TEHDİT ARTTI!`, "#fbbf24");
+            }
+
+            enemies.splice(index, 1);
+            updateHUD();
+        }
+
+        function damagePlayer(amount) {
+            if (player.invulnerable > 0) return;
+            player.hp = Math.max(0, player.hp - amount);
+            player.invulnerable = 45;
+            screenShake = 15;
+            createExplosion(player.x, player.y, '#ef4444', 14, 0.85);
+            updateHUD();
+
+            if (player.hp <= 0) {
+                endGame();
+            }
+        }
+
+        function updateHUD() {
+            scoreDisplay.textContent = score.toLocaleString('tr-TR');
+            waveDisplay.textContent = 'W' + wave;
+            threatBadge.textContent = 'x' + threatLevel.toFixed(1);
+            weaponLevelBadge.textContent = 'NAMLU x' + getActiveBarrelCount();
+
+            if (player.doubleScoreTimer > 0) {
+                doubleScoreBadge.classList.remove('hidden');
+            } else {
+                doubleScoreBadge.classList.add('hidden');
+            }
+
+            const curHp = Math.max(0, Math.round(player.hp));
+            const maxHp = Math.round(player.maxHp);
+            const hpPercent = Math.max(0, Math.round((curHp / maxHp) * 100));
+            hpBar.style.width = hpPercent + '%';
+            hpText.textContent = `${curHp}/${maxHp}`;
+
+            if (hpPercent > 50) {
+                hpBar.className = "h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-150";
+                hpText.className = "font-sci font-bold text-emerald-400";
+            } else if (hpPercent > 25) {
+                hpBar.className = "h-full bg-gradient-to-r from-amber-500 to-yellow-400 transition-all duration-150";
+                hpText.className = "font-sci font-bold text-amber-400";
+            } else {
+                hpBar.className = "h-full bg-gradient-to-r from-rose-600 to-red-500 transition-all duration-150 animate-pulse";
+                hpText.className = "font-sci font-bold text-rose-400";
+            }
+
+            const energyPercent = Math.round((player.energy / player.maxEnergy) * 100);
+            energyBar.style.width = energyPercent + '%';
+            energyText.textContent = energyPercent >= 100 ? "HAZIR!" : '%' + energyPercent;
+
+            if (energyPercent >= 100 && isRunning) {
+                mobileEmpBtn.classList.remove('hidden');
+            } else {
+                mobileEmpBtn.classList.add('hidden');
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 8. SAHNE & DÜŞMAN ÇİZİM FONKSİYONLARI
+         * ============================================================================
+         */
+        function drawStars() {
+            const cx = width / 2;
+            const cy = height / 2;
+            const starSpeed = 3.8 + threatLevel * 1.4;
+
+            for (let s of stars) {
+                s.z -= starSpeed;
+                if (s.z <= 1) {
+                    s.z = width;
+                    s.x = (Math.random() - 0.5) * width * 2;
+                    s.y = (Math.random() - 0.5) * height * 2;
+                }
+
+                const k = 280 / s.z;
+                const px = s.x * k + cx;
+                const py = s.y * k + cy;
+
+                if (px >= 0 && px <= width && py >= 0 && py <= height) {
+                    const size = Math.max(0.6, (1 - s.z / width) * 3);
+                    ctx.fillStyle = s.color;
+                    ctx.globalAlpha = Math.min(1, (1 - s.z / width) * 1.2);
+                    ctx.beginPath();
+                    ctx.arc(px, py, size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function drawEnemies() {
+            for (let e of enemies) {
+                ctx.save();
+                ctx.translate(e.x, e.y);
+                ctx.strokeStyle = e.color;
+                ctx.lineWidth = e.type === 'boss' ? 3 : 2;
+                ctx.fillStyle = '#13091f';
+
+                if (e.type === 'scout') {
+                    ctx.beginPath();
+                    ctx.moveTo(0, e.radius);
+                    ctx.lineTo(e.radius, -e.radius * 0.7);
+                    ctx.lineTo(0, -e.radius * 0.3);
+                    ctx.lineTo(-e.radius, -e.radius * 0.7);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = e.color;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 4.5 * entityScale, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (e.type === 'viper') {
+                    ctx.beginPath();
+                    ctx.moveTo(0, e.radius * 1.15);
+                    ctx.lineTo(e.radius * 0.95, -e.radius * 0.5);
+                    ctx.lineTo(e.radius * 0.35, -e.radius * 0.9);
+                    ctx.lineTo(0, -e.radius * 0.4);
+                    ctx.lineTo(-e.radius * 0.35, -e.radius * 0.9);
+                    ctx.lineTo(-e.radius * 0.95, -e.radius * 0.5);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#cffafe';
+                    ctx.beginPath();
+                    ctx.arc(0, 2, 4 * entityScale, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (e.type === 'cruiser') {
+                    ctx.beginPath();
+                    for (let i = 0; i < 6; i++) {
+                        const a = (i * Math.PI) / 3;
+                        const rx = Math.cos(a) * e.radius;
+                        const ry = Math.sin(a) * e.radius;
+                        if (i === 0) ctx.moveTo(rx, ry);
+                        else ctx.lineTo(rx, ry);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = e.color;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, e.radius * 0.38, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (e.type === 'boss') {
+                    // Komuta Gemisi (Sekizgen Zırhlı Ana Gemi)
+                    ctx.beginPath();
+                    for (let i = 0; i < 8; i++) {
+                        const a = (i * Math.PI) / 4 + Math.PI / 8;
+                        const rx = Math.cos(a) * e.radius;
+                        const ry = Math.sin(a) * e.radius * 0.82;
+                        if (i === 0) ctx.moveTo(rx, ry);
+                        else ctx.lineTo(rx, ry);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // İç Reaktör Halkası
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, e.radius * 0.45, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#fbbf24';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, e.radius * 0.24, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Can barı
+                if (e.hp < e.maxHp || e.type === 'boss') {
+                    const barW = e.radius * (e.type === 'boss' ? 2.1 : 1.6);
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                    ctx.fillRect(-barW / 2, -e.radius - 10, barW, 4);
+                    ctx.fillStyle = e.color;
+                    ctx.fillRect(-barW / 2, -e.radius - 10, barW * Math.max(0, e.hp / e.maxHp), 4);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 9. ANA OYUN DÖNGÜSÜ (UPDATE & RENDER)
+         * ============================================================================
+         */
+        function updateGame(dt) {
+            elapsedSeconds += dt;
+            const newThreat = Number((1.0 + (wave - 1) * 0.25 + elapsedSeconds * 0.012).toFixed(1));
+            if (newThreat !== threatLevel) {
+                threatLevel = newThreat;
+                threatBadge.textContent = 'x' + threatLevel.toFixed(1);
+            }
+
+            handleKeyboardMovement();
+
+            const stats = getComputedShipStats();
+            const prevX = player.x;
+            player.x += (player.targetX - player.x) * stats.lerpSpeed;
+            player.y += (player.targetY - player.y) * stats.lerpSpeed;
+            player.x = Math.max(player.radius + 6, Math.min(width - player.radius - 6, player.x));
+            player.y = Math.max(player.radius + 32, Math.min(height - player.radius - 12, player.y));
+            player.vx = player.x - prevX;
+
+            if (player.fireCooldown > 0) player.fireCooldown--;
+            if (player.invulnerable > 0) player.invulnerable--;
+
+            if (player.rapidFireTimer > 0) {
+                player.rapidFireTimer--;
+                if (player.rapidFireTimer === 0) {
+                    player.bonusBarrels = 0;
+                    updateHUD();
+                }
+            }
+
+            if (player.doubleScoreTimer > 0) {
+                player.doubleScoreTimer--;
+                if (player.doubleScoreTimer === 0) {
+                    updateHUD();
+                }
+            }
+
+            if (player.isFiring) {
+                firePlayerWeapon();
+            }
+
+            if (empShockwave) {
+                empShockwave.radius += 26;
+                empShockwave.alpha = 1 - (empShockwave.radius / empShockwave.maxRadius);
+                if (empShockwave.alpha <= 0) empShockwave = null;
+            }
+
+            for (let i = lasers.length - 1; i >= 0; i--) {
+                const l = lasers[i];
+                l.x += l.vx;
+                l.y += l.vy;
+                if (l.y < -30 || l.x < -30 || l.x > width + 30) {
+                    lasers.splice(i, 1);
+                }
+            }
+
+            // Düşman Doğma Kontrolü
+            const hasBoss = enemies.some(e => e.type === 'boss');
+            enemySpawnTimer--;
+            if (enemySpawnTimer <= 0 && !hasBoss) {
+                spawnEnemyWaveGroup();
+                enemySpawnTimer = Math.max(18, Math.round(64 - threatLevel * 11));
+            }
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                e.phase += 0.08;
+
+                if (e.type === 'boss') {
+                    // Boss ekrana iner ve yatay devriye gezer
+                    if (e.y < e.targetY) {
+                        e.y += e.vy;
+                    } else {
+                        e.x += e.vx;
+                        if (e.x < e.radius + 20) {
+                            e.x = e.radius + 20;
+                            e.vx = Math.abs(e.vx);
+                        } else if (e.x > width - e.radius - 20) {
+                            e.x = width - e.radius - 20;
+                            e.vx = -Math.abs(e.vx);
+                        }
+                    }
+                } else if (e.type === 'viper') {
+                    e.x += Math.sin(e.phase) * (3.2 + threatLevel * 0.45);
+                    e.y += e.vy;
+                } else {
+                    e.x += e.vx;
+                    e.y += e.vy;
+                }
+
+                if (e.type !== 'boss') {
+                    if (e.x < e.radius + 8) {
+                        e.x = e.radius + 8;
+                        e.vx = Math.abs(e.vx);
+                    } else if (e.x > width - e.radius - 8) {
+                        e.x = width - e.radius - 8;
+                        e.vx = -Math.abs(e.vx);
+                    }
+                }
+
+                // Düşman Ateş Sistemleri
+                if (e.type !== 'scout') {
+                    e.shootTimer--;
+                    if (e.shootTimer <= 0 && e.y > 10 && e.y < height * 0.72) {
+                        sfx.playEnemyLaser();
+                        const baseAngle = Math.atan2(player.y - e.y, player.x - e.x);
+                        const bulletSpeed = Math.min(9.5, 4.8 + threatLevel * 0.65);
+
+                        if (e.type === 'boss') {
+                            // Boss 5'li yelpaze plazma yayılımı
+                            for (const spread of [-0.42, -0.21, 0, 0.21, 0.42]) {
+                                enemyLasers.push({
+                                    x: e.x,
+                                    y: e.y + e.radius * 0.7,
+                                    vx: Math.cos(baseAngle + spread) * bulletSpeed,
+                                    vy: Math.sin(baseAngle + spread) * bulletSpeed,
+                                    radius: 5.5 * entityScale
+                                });
+                            }
+                            e.shootTimer = Math.max(48, Math.round(95 - threatLevel * 10));
+                        } else if (e.type === 'cruiser') {
+                            for (const spread of [-0.24, 0, 0.24]) {
+                                enemyLasers.push({
+                                    x: e.x,
+                                    y: e.y + e.radius * 0.8,
+                                    vx: Math.cos(baseAngle + spread) * bulletSpeed,
+                                    vy: Math.sin(baseAngle + spread) * bulletSpeed,
+                                    radius: 4.5 * entityScale
+                                });
+                            }
+                            e.shootTimer = Math.max(42, Math.round(125 - threatLevel * 16));
+                        } else {
+                            enemyLasers.push({
+                                x: e.x,
+                                y: e.y + e.radius * 0.8,
+                                vx: Math.cos(baseAngle) * bulletSpeed,
+                                vy: Math.sin(baseAngle) * bulletSpeed,
+                                radius: 4.5 * entityScale
+                            });
+                            e.shootTimer = Math.max(45, Math.round(130 - threatLevel * 16));
+                        }
+                    }
+                }
+
+                // Oyuncu Lazeri -> Düşman Çarpışması
+                let destroyed = false;
+                for (let j = lasers.length - 1; j >= 0; j--) {
+                    const l = lasers[j];
+                    if (Math.hypot(l.x - e.x, l.y - e.y) < e.radius + 7) {
+                        e.hp -= l.damage;
+                        lasers.splice(j, 1);
+
+                        particles.push({
+                            x: l.x, y: l.y,
+                            vx: (Math.random() - 0.5) * 4,
+                            vy: (Math.random() - 0.5) * 4,
+                            radius: 2.2,
+                            color: '#ffffff',
+                            life: 0.55,
+                            decay: 0.08
+                        });
+
+                        if (e.hp <= 0) {
+                            handleEnemyDestroyed(e, i, true);
+                            destroyed = true;
+                        }
+                        break;
+                    }
+                }
+                if (destroyed) continue;
+
+                // Oyuncu Gemisi -> Düşman Çarpışması
+                if (Math.hypot(player.x - e.x, player.y - e.y) < player.radius + e.radius - 5) {
+                    damagePlayer(e.type === 'boss' ? 40 : Math.round(20 + threatLevel * 3));
+                    if (e.type !== 'boss') {
+                        handleEnemyDestroyed(e, i, false);
+                    }
+                    continue;
+                }
+
+                if (e.y > height + 60) {
+                    enemies.splice(i, 1);
+                }
+            }
+
+            // Düşman Lazerleri
+            for (let i = enemyLasers.length - 1; i >= 0; i--) {
+                const el = enemyLasers[i];
+                el.x += el.vx;
+                el.y += el.vy;
+
+                if (Math.hypot(el.x - player.x, el.y - player.y) < player.radius + el.radius - 3) {
+                    enemyLasers.splice(i, 1);
+                    damagePlayer(Math.round(12 + threatLevel * 2));
+                    continue;
+                }
+
+                if (el.y > height + 20 || el.y < -20 || el.x < -20 || el.x > width + 20) {
+                    enemyLasers.splice(i, 1);
+                }
+            }
+
+            // Güçlendirme Küreleri
+            for (let i = powerups.length - 1; i >= 0; i--) {
+                const p = powerups[i];
+                p.y += p.vy;
+                p.pulse += 0.1;
+
+                if (Math.hypot(p.x - player.x, p.y - player.y) < player.radius + p.radius + 6) {
+                    sfx.playPowerup();
+                    if (p.type === 'rapid') {
+                        player.rapidFireTimer = 540;
+                        player.bonusBarrels = 1;
+                        spawnFloatingText(player.x, player.y - 28, "⚡ HIZLI ATEŞ & +1 NAMLU!", "#34d399");
+                    } else if (p.type === 'double') {
+                        player.doubleScoreTimer = 600;
+                        spawnFloatingText(player.x, player.y - 28, "★ 2X PUAN AKTİF!", "#fbbf24");
+                    } else {
+                        player.hp = Math.min(player.maxHp, player.hp + 35);
+                        spawnFloatingText(player.x, player.y - 28, "+35 KALKAN YENİLEME", "#38bdf8");
+                    }
+                    updateHUD();
+                    powerups.splice(i, 1);
+                    continue;
+                }
+
+                if (p.y > height + 30) powerups.splice(i, 1);
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                pt.life -= pt.decay;
+                if (pt.life <= 0) particles.splice(i, 1);
+            }
+
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy;
+                ft.life -= 0.018;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+        }
+
+        function drawGame() {
+            ctx.save();
+
+            if (screenShake > 0) {
+                const sx = (Math.random() - 0.5) * screenShake;
+                const sy = (Math.random() - 0.5) * screenShake;
+                ctx.translate(sx, sy);
+                screenShake *= 0.88;
+                if (screenShake < 0.4) screenShake = 0;
+            }
+
+            ctx.fillStyle = '#03050c';
+            ctx.fillRect(0, 0, width, height);
+
+            const bgGrad = ctx.createRadialGradient(width / 2, height * 0.4, 40, width / 2, height * 0.4, width * 0.72);
+            bgGrad.addColorStop(0, 'rgba(14, 165, 233, 0.08)');
+            bgGrad.addColorStop(0.55, 'rgba(99, 102, 241, 0.04)');
+            bgGrad.addColorStop(1, 'transparent');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            drawStars();
+
+            if (empShockwave) {
+                ctx.strokeStyle = `rgba(217, 70, 239, ${empShockwave.alpha})`;
+                ctx.lineWidth = 7;
+                ctx.beginPath();
+                ctx.arc(empShockwave.x, empShockwave.y, empShockwave.radius, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            for (let p of powerups) {
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                const r = p.radius + Math.sin(p.pulse) * 2.5;
+                const pColor = p.type === 'rapid' ? '#34d399' : (p.type === 'double' ? '#fbbf24' : '#38bdf8');
+                ctx.fillStyle = p.type === 'rapid' ? 'rgba(52, 211, 153, 0.25)' : (p.type === 'double' ? 'rgba(251, 191, 36, 0.25)' : 'rgba(56, 189, 248, 0.25)');
+                ctx.strokeStyle = pColor;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 11px Orbitron';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(p.type === 'rapid' ? 'R' : (p.type === 'double' ? '2X' : '+'), 0, 1);
+                ctx.restore();
+            }
+
+            for (let l of lasers) {
+                ctx.save();
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = l.color;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(l.x - 1.8, l.y - 11, 3.6, 20);
+                ctx.fillStyle = l.color;
+                ctx.fillRect(l.x - 3, l.y - 7, 6, 14);
+                ctx.restore();
+            }
+
+            for (let el of enemyLasers) {
+                ctx.save();
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = '#f43f5e';
+                ctx.fillStyle = '#fda4af';
+                ctx.beginPath();
+                ctx.arc(el.x, el.y, el.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            drawEnemies();
+
+            if (isRunning && !(player.invulnerable > 0 && Math.floor(player.invulnerable / 4) % 2 === 0)) {
+                const tilt = Math.max(-0.42, Math.min(0.42, player.vx * 0.035));
+                renderCustomShip(
+                    ctx,
+                    player.x,
+                    player.y,
+                    entityScale,
+                    tilt,
+                    saveData.equippedChassis,
+                    getEquippedSkin(),
+                    player.isFiring,
+                    player.energy >= player.maxEnergy,
+                    getActiveBarrelCount()
+                );
+            }
+
+            for (let pt of particles) {
+                ctx.globalAlpha = Math.max(0, pt.life);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            for (let ft of floatingTexts) {
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.font = 'bold 13px Orbitron';
+                ctx.fillStyle = ft.color;
+                ctx.textAlign = 'center';
+                ctx.fillText(ft.text, ft.x, ft.y);
+            }
+            ctx.globalAlpha = 1;
+
+            ctx.restore();
+        }
+
+        function gameLoop(now) {
+            const dt = Math.min(0.05, (now - lastFrameTime) / 1000 || 0.016);
+            lastFrameTime = now;
+
+            if (isRunning) {
+                updateGame(dt);
+            }
+            drawGame();
+            requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * ============================================================================
+         * 10. HANGAR & ÖZELLEŞTİRME UI YÖNETİMİ + CANLI ÖNİZLEME DÖNGÜSÜ
+         * ============================================================================
+         */
+        let hangarAnimId = null;
+        let previewLasers = [];
+        let previewShootTick = 0;
+
+        function renderHangarPreviewLoop() {
+            if (hangarModal.classList.contains('hidden')) {
+                hangarAnimId = null;
+                return;
+            }
+            hangarAnimId = requestAnimationFrame(renderHangarPreviewLoop);
+
+            const rect = hangarPreviewCanvas.getBoundingClientRect();
+            const pw = Math.max(200, Math.floor(rect.width));
+            const ph = Math.max(120, Math.floor(rect.height));
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            if (hangarPreviewCanvas.width !== Math.floor(pw * dpr) || hangarPreviewCanvas.height !== Math.floor(ph * dpr)) {
+                hangarPreviewCanvas.width = Math.floor(pw * dpr);
+                hangarPreviewCanvas.height = Math.floor(ph * dpr);
+            }
+
+            hangarPreviewCtx.save();
+            hangarPreviewCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Arka plan & Izgara
+            hangarPreviewCtx.fillStyle = '#040814';
+            hangarPreviewCtx.fillRect(0, 0, pw, ph);
+
+            hangarPreviewCtx.strokeStyle = 'rgba(56, 189, 248, 0.1)';
+            hangarPreviewCtx.lineWidth = 1;
+            const gridOffset = (Date.now() * 0.04) % 24;
+            for (let gx = 0; gx < pw; gx += 24) {
+                hangarPreviewCtx.beginPath();
+                hangarPreviewCtx.moveTo(gx, 0);
+                hangarPreviewCtx.lineTo(gx, ph);
+                hangarPreviewCtx.stroke();
+            }
+            for (let gy = gridOffset; gy < ph; gy += 24) {
+                hangarPreviewCtx.beginPath();
+                hangarPreviewCtx.moveTo(0, gy);
+                hangarPreviewCtx.lineTo(pw, gy);
+                hangarPreviewCtx.stroke();
+            }
+
+            const shipX = pw / 2 + Math.sin(Date.now() * 0.0025) * 28;
+            const shipY = ph * 0.64 + Math.cos(Date.now() * 0.003) * 5;
+            const tilt = Math.cos(Date.now() * 0.0025) * 0.28;
+            const skin = getEquippedSkin();
+            const stats = getComputedShipStats();
+
+            // Önizleme namlu atışları
+            previewShootTick++;
+            if (previewShootTick % 14 === 0) {
+                const b = stats.barrels;
+                if (b === 1) {
+                    previewLasers.push({ x: shipX, y: shipY - 24, vx: 0, vy: -6 });
+                } else if (b === 2) {
+                    previewLasers.push({ x: shipX - 14, y: shipY - 16, vx: 0, vy: -6 });
+                    previewLasers.push({ x: shipX + 14, y: shipY - 16, vx: 0, vy: -6 });
+                } else if (b === 3) {
+                    previewLasers.push({ x: shipX, y: shipY - 26, vx: 0, vy: -6.5 });
+                    previewLasers.push({ x: shipX - 18, y: shipY - 14, vx: -0.7, vy: -6 });
+                    previewLasers.push({ x: shipX + 18, y: shipY - 14, vx: 0.7, vy: -6 });
+                } else if (b === 4) {
+                    previewLasers.push({ x: shipX - 11, y: shipY - 22, vx: -0.2, vy: -6.5 });
+                    previewLasers.push({ x: shipX + 11, y: shipY - 22, vx: 0.2, vy: -6.5 });
+                    previewLasers.push({ x: shipX - 24, y: shipY - 12, vx: -1.1, vy: -6 });
+                    previewLasers.push({ x: shipX + 24, y: shipY - 12, vx: 1.1, vy: -6 });
+                } else {
+                    previewLasers.push({ x: shipX, y: shipY - 27, vx: 0, vy: -7 });
+                    previewLasers.push({ x: shipX - 14, y: shipY - 19, vx: -0.6, vy: -6.5 });
+                    previewLasers.push({ x: shipX + 14, y: shipY - 19, vx: 0.6, vy: -6.5 });
+                    previewLasers.push({ x: shipX - 26, y: shipY - 11, vx: -1.3, vy: -6 });
+                    previewLasers.push({ x: shipX + 26, y: shipY - 11, vx: 1.3, vy: -6 });
+                }
+            }
+
+            for (let i = previewLasers.length - 1; i >= 0; i--) {
+                const pl = previewLasers[i];
+                pl.x += pl.vx;
+                pl.y += pl.vy;
+                hangarPreviewCtx.fillStyle = skin.laser;
+                hangarPreviewCtx.fillRect(pl.x - 1.5, pl.y - 7, 3, 12);
+                if (pl.y < -15) previewLasers.splice(i, 1);
+            }
+
+            renderCustomShip(
+                hangarPreviewCtx,
+                shipX,
+                shipY,
+                1.25,
+                tilt,
+                saveData.equippedChassis,
+                skin,
+                true,
+                saveData.upgrades.reactor > 0,
+                stats.barrels
+            );
+
+            hangarPreviewCtx.restore();
+        }
+
+        function refreshHangarUI() {
+            syncCreditDisplays();
+            const chassis = getEquippedChassis();
+            const skin = getEquippedSkin();
+            const stats = getComputedShipStats();
+
+            previewChassisName.textContent = chassis.name.toUpperCase();
+            previewSkinName.textContent = skin.name;
+            previewStatsSummary.textContent = `HASAR: ${stats.damage} | ZIRH: ${stats.maxHp} | NAMLU: ${stats.barrels}`;
+
+            // 1. Sistem Yükseltmeleri Listesi
+            upgradesTabContent.innerHTML = '';
+            for (const cfg of UPGRADE_CONFIGS) {
+                const curLvl = saveData.upgrades[cfg.id] || 0;
+                const isMax = curLvl >= cfg.maxLevel;
+                const nextCost = isMax ? 0 : cfg.costs[curLvl];
+                const canAfford = !isMax && saveData.credits >= nextCost;
+
+                let pipsHtml = '';
+                for (let p = 0; p < cfg.maxLevel; p++) {
+                    pipsHtml += `<span class="h-1.5 flex-1 rounded-full ${p < curLvl ? 'bg-amber-400 shadow-[0_0_6px_#fbbf24]' : 'bg-slate-800'}"></span>`;
+                }
+
+                const card = document.createElement('div');
+                card.className = 'bg-slate-900/80 border border-slate-700/70 rounded-xl p-2.5 flex items-center justify-between gap-2.5';
+                card.innerHTML = `
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-base">${cfg.icon}</span>
+                            <span class="font-sci text-xs font-bold text-white truncate">${cfg.name}</span>
+                            <span class="text-[10px] font-sci px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300 shrink-0">${cfg.statLabel(curLvl)}</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400 truncate mt-0.5">${cfg.desc}</p>
+                        <div class="flex gap-1 mt-1.5 max-w-[140px]">${pipsHtml}</div>
+                    </div>
+                    <button data-upgrade-id="${cfg.id}" ${isMax || !canAfford ? 'disabled' : ''}
+                        class="shrink-0 font-sci text-[10px] sm:text-xs font-bold py-2 px-3 rounded-xl transition cursor-pointer ${
+                            isMax
+                                ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 cursor-default'
+                                : (canAfford
+                                    ? 'btn-hangar text-white'
+                                    : 'bg-slate-800/90 border border-slate-700 text-slate-500 cursor-not-allowed')
+                        }">
+                        ${isMax ? 'MAKSİMUM' : `🪙 ${nextCost.toLocaleString('tr-TR')}`}
+                    </button>
+                `;
+                upgradesTabContent.appendChild(card);
+            }
+
+            // 2. Gövde Şasileri
+            chassisGrid.innerHTML = '';
+            for (const ch of CHASSIS_CATALOG) {
+                const owned = saveData.unlockedChassis.includes(ch.id);
+                const equipped = saveData.equippedChassis === ch.id;
+                const canAfford = saveData.credits >= ch.cost;
+
+                const item = document.createElement('div');
+                item.className = `rounded-xl p-2.5 border flex flex-col justify-between gap-2 ${
+                    equipped ? 'bg-sky-950/60 border-sky-400' : 'bg-slate-900/80 border-slate-700/70'
+                }`;
+                item.innerHTML = `
+                    <div>
+                        <div class="font-sci text-[11px] font-bold text-white">${ch.name}</div>
+                        <div class="text-[10px] text-slate-400 leading-tight mt-0.5">${ch.desc}</div>
+                    </div>
+                    <button data-chassis-id="${ch.id}" ${!owned && !canAfford ? 'disabled' : ''}
+                        class="w-full font-sci text-[10px] font-bold py-1.5 px-2 rounded-lg cursor-pointer transition ${
+                            equipped
+                                ? 'bg-sky-500/30 border border-sky-400 text-sky-200'
+                                : (owned
+                                    ? 'btn-secondary text-slate-200'
+                                    : (canAfford ? 'btn-hangar text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed'))
+                        }">
+                        ${equipped ? '✓ KUŞANILDI' : (owned ? 'KUŞAN' : `🪙 ${ch.cost.toLocaleString('tr-TR')}`)}
+                    </button>
+                `;
+                chassisGrid.appendChild(item);
+            }
+
+            // 3. Kaplama & Lazer Renkleri
+            skinsGrid.innerHTML = '';
+            for (const sk of SKINS_CATALOG) {
+                const owned = saveData.unlockedSkins.includes(sk.id);
+                const equipped = saveData.equippedSkin === sk.id;
+                const canAfford = saveData.credits >= sk.cost;
+
+                const item = document.createElement('div');
+                item.className = `rounded-xl p-2.5 border flex flex-col justify-between gap-2 ${
+                    equipped ? 'bg-amber-950/40 border-amber-400' : 'bg-slate-900/80 border-slate-700/70'
+                }`;
+                item.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <span class="w-4 h-4 rounded-full shrink-0 border border-white/40" style="background: linear-gradient(135deg, ${sk.primary}, ${sk.secondary});"></span>
+                        <span class="font-sci text-[10px] sm:text-[11px] font-bold text-white truncate">${sk.name}</span>
+                    </div>
+                    <button data-skin-id="${sk.id}" ${!owned && !canAfford ? 'disabled' : ''}
+                        class="w-full font-sci text-[10px] font-bold py-1.5 px-2 rounded-lg cursor-pointer transition ${
+                            equipped
+                                ? 'bg-amber-500/30 border border-amber-400 text-amber-200'
+                                : (owned
+                                    ? 'btn-secondary text-slate-200'
+                                    : (canAfford ? 'btn-hangar text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed'))
+                        }">
+                        ${equipped ? '✓ AKTİF' : (owned ? 'SEÇ' : `🪙 ${sk.cost.toLocaleString('tr-TR')}`)}
+                    </button>
+                `;
+                skinsGrid.appendChild(item);
+            }
+        }
+
+        // Hangar Satın Alma & Kuşanma Olay Dinleyicileri
+        upgradesTabContent.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-upgrade-id]');
+            if (!btn || btn.disabled) return;
+            const id = btn.getAttribute('data-upgrade-id');
+            const cfg = UPGRADE_CONFIGS.find(u => u.id === id);
+            if (!cfg) return;
+
+            const curLvl = saveData.upgrades[id] || 0;
+            if (curLvl >= cfg.maxLevel) return;
+            const cost = cfg.costs[curLvl];
+            if (saveData.credits < cost) return;
+
+            sfx.init();
+            sfx.playPowerup();
+            saveData.credits -= cost;
+            saveData.upgrades[id] = curLvl + 1;
+            persistSaveData();
+            refreshHangarUI();
+        });
+
+        chassisGrid.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-chassis-id]');
+            if (!btn || btn.disabled) return;
+            const id = btn.getAttribute('data-chassis-id');
+            const ch = CHASSIS_CATALOG.find(c => c.id === id);
+            if (!ch) return;
+
+            sfx.init();
+            if (saveData.unlockedChassis.includes(id)) {
+                saveData.equippedChassis = id;
+                sfx.playLaser();
+            } else if (saveData.credits >= ch.cost) {
+                saveData.credits -= ch.cost;
+                saveData.unlockedChassis.push(id);
+                saveData.equippedChassis = id;
+                sfx.playPowerup();
+            }
+            persistSaveData();
+            refreshHangarUI();
+        });
+
+        skinsGrid.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-skin-id]');
+            if (!btn || btn.disabled) return;
+            const id = btn.getAttribute('data-skin-id');
+            const sk = SKINS_CATALOG.find(s => s.id === id);
+            if (!sk) return;
+
+            sfx.init();
+            if (saveData.unlockedSkins.includes(id)) {
+                saveData.equippedSkin = id;
+                sfx.playLaser();
+            } else if (saveData.credits >= sk.cost) {
+                saveData.credits -= sk.cost;
+                saveData.unlockedSkins.push(id);
+                saveData.equippedSkin = id;
+                sfx.playPowerup();
+            }
+            persistSaveData();
+            refreshHangarUI();
+        });
+
+        // Sekme Geçişleri
+        tabUpgradesBtn.addEventListener('click', () => {
+            upgradesTabContent.classList.remove('hidden');
+            cosmeticsTabContent.classList.add('hidden');
+            tabUpgradesBtn.className = 'font-sci text-xs font-bold py-2 px-3 rounded-xl bg-sky-500/25 border border-sky-400 text-sky-200 cursor-pointer transition';
+            tabCosmeticsBtn.className = 'font-sci text-xs font-bold py-2 px-3 rounded-xl bg-slate-900/70 border border-slate-700 text-slate-400 hover:text-slate-200 cursor-pointer transition';
+        });
+
+        tabCosmeticsBtn.addEventListener('click', () => {
+            cosmeticsTabContent.classList.remove('hidden');
+            upgradesTabContent.classList.add('hidden');
+            tabCosmeticsBtn.className = 'font-sci text-xs font-bold py-2 px-3 rounded-xl bg-amber-500/25 border border-amber-400 text-amber-200 cursor-pointer transition';
+            tabUpgradesBtn.className = 'font-sci text-xs font-bold py-2 px-3 rounded-xl bg-slate-900/70 border border-slate-700 text-slate-400 hover:text-slate-200 cursor-pointer transition';
+        });
+
+        document.getElementById('openHangarBtn').addEventListener('click', () => {
+            sfx.init();
+            previewLasers = [];
+            refreshHangarUI();
+            hangarModal.classList.remove('hidden');
+            if (!hangarAnimId) {
+                hangarAnimId = requestAnimationFrame(renderHangarPreviewLoop);
+            }
+        });
+
+        function closeHangar() {
+            hangarModal.classList.add('hidden');
+            syncCreditDisplays();
+        }
+
+        document.getElementById('closeHangarBtn').addEventListener('click', closeHangar);
+        document.getElementById('saveAndReturnBtn').addEventListener('click', closeHangar);
+
+        /**
+         * ============================================================================
+         * 11. BAŞLATMA, BİTİRME VE BUTON KONTROLLERİ
+         * ============================================================================
+         */
+        function resetGameState() {
+            const stats = getComputedShipStats();
+
+            score = 0;
+            wave = 1;
+            elapsedSeconds = 0;
+            threatLevel = 1.0;
+            enemiesDefeatedInWave = 0;
+            bossSpawnedForWave = 0;
+            enemySpawnTimer = 25;
+            screenShake = 0;
+
+            player.x = width / 2;
+            player.y = height * 0.8;
+            player.targetX = width / 2;
+            player.targetY = height * 0.8;
+            player.vx = 0;
+            player.maxHp = stats.maxHp;
+            player.hp = stats.maxHp;
+            player.energy = 30;
+            player.bonusBarrels = 0;
+            player.rapidFireTimer = 0;
+            player.doubleScoreTimer = 0;
+            player.fireCooldown = 0;
+            player.isFiring = false;
+            player.isTouching = false;
+            player.invulnerable = 60;
+
+            lasers = [];
+            enemyLasers = [];
+            enemies = [];
+            particles = [];
+            powerups = [];
+            floatingTexts = [];
+            empShockwave = null;
+
+            updateHUD();
+        }
+
+        function startGame() {
+            sfx.init();
+            resetGameState();
+            hangarModal.classList.add('hidden');
+            overlayModal.classList.add('hidden');
+            isRunning = true;
+            lastFrameTime = performance.now();
+        }
+
+        function endGame() {
+            isRunning = false;
+            player.isFiring = false;
+            mobileEmpBtn.classList.add('hidden');
+
+            // Kazanılan puanları kalıcı krediye ekle ve rekoru güncelle
+            saveData.credits += score;
+            if (score > saveData.highScore) {
+                saveData.highScore = score;
+            }
+            persistSaveData();
+
+            modalTitle.textContent = "GÖREV SONA ERDİ";
+            modalSubtitle.textContent = "Topladığın puanlar kredine aktarıldı. Hangarda gemini güçlendir!";
+            finalScoreEl.textContent = '+' + score.toLocaleString('tr-TR');
+            finalWaveEl.textContent = 'W' + wave;
+            highScoreDisplay.textContent = saveData.highScore.toLocaleString('tr-TR');
+            gameOverStats.classList.remove('hidden');
+            overlayModal.classList.remove('hidden');
+        }
+
+        document.getElementById('startCameraBtn').addEventListener('click', async () => {
+            sfx.init();
+            const btn = document.getElementById('startCameraBtn');
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-pulse">⏳ KAMERA AÇILIYOR...</span>`;
+
+            const success = await startMediaPipeCamera();
+            btn.disabled = false;
+            btn.innerHTML = `<span>📷 KAMERA İLE BAŞLA</span>`;
+
+            if (success) {
+                startGame();
+            }
+        });
+
+        document.getElementById('startMouseBtn').addEventListener('click', () => {
+            sfx.init();
+            stopCameraStream();
+            setControlMode('mouse');
+            startGame();
+        });
+
+        toggleModeBtn.addEventListener('click', async () => {
+            sfx.init();
+            if (controlMode === 'mouse') {
+                toggleModeBtn.disabled = true;
+                modeText.textContent = "Açılıyor...";
+                const ok = await startMediaPipeCamera();
+                toggleModeBtn.disabled = false;
+                if (ok) {
+                    showHudToast("Kamera el takibi aktif edildi!", 2500);
+                }
+            } else {
+                stopCameraStream();
+                setControlMode('mouse');
+                showHudToast("Fare / Dokunmatik moduna geçildi.", 2500);
+            }
+        });
+
+        mobileEmpBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            sfx.init();
+            triggerEMP();
+        });
+
+        muteBtn.addEventListener('click', () => {
+            sfx.init();
+            const isMuted = sfx.toggleMute();
+            muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        window.onload = () => {
+            resizeCanvas();
+            initStars();
+            syncCreditDisplays();
+            updateHUD();
+            lastFrameTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
